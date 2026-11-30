@@ -1,0 +1,175 @@
+name: Aggiorna usato Brama
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/usato.yml']
+  schedule:
+    - cron: '0 9 * * 1'
+      timezone: Europe/Rome
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency: brama-inventario
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Confronta la vetrina Subito con il catalogo
+        shell: python
+        run: |
+          import html
+          import json
+          import re
+          import subprocess
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          from urllib.parse import urlsplit
+
+          shop = "https://impresapiu.subito.it/shops/54410-brama-auto"
+          target = Path("usato.html")
+          original = target.read_bytes()
+          inventory = re.search(
+              rb'id="used-inventory">\s*(\[.*?\])\s*</script>', original, re.S
+          )
+          if not inventory:
+              raise ValueError("Catalogo usato non riconosciuto")
+
+          def fetch(url):
+              return subprocess.check_output([
+                  "curl", "-fsSL", "--retry", "2", "--max-time", "45",
+                  "-A", "Mozilla/5.0", url
+              ]).decode("utf-8")
+
+          def listing_id(url):
+              if urlsplit(url).hostname != "www.subito.it":
+                  raise ValueError("Indirizzo annuncio non riconosciuto")
+              return re.search(r"-(\d+)\.htm$", urlsplit(url).path)[1]
+
+          old = {listing_id(v["url"]): v for v in json.loads(inventory[1])}
+          cards = {}
+          page = 1
+          total = None
+          while True:
+              source = fetch(shop if page == 1 else f"{shop}?page={page}")
+              count = int(re.search(r"(\d+)\s+annunci", source)[1])
+              if total is None:
+                  total = count
+              if count != total or total == 0:
+                  raise ValueError("Totale vetrina instabile o vuoto")
+              batch = re.findall(r"<article\b.*?</article>", source, re.S)
+              if not batch:
+                  raise ValueError("Pagina di annunci incompleta")
+              for card in batch:
+                  key = re.search(r'data-id="(\d+)"', card)[1]
+                  url = html.unescape(re.search(r'href="([^"]+\.htm)"', card)[1])
+                  price = re.search(r'class="item_price">([^<]+)', card)[1].strip()
+                  if key in cards or listing_id(url) != key or not price:
+                      raise ValueError("Annuncio duplicato o incompleto")
+                  cards[key] = (url, price)
+              if len(cards) == total:
+                  break
+              page += 1
+              if len(cards) > total or f"/shops/54410-brama-auto?page={page}" not in source:
+                  raise ValueError("Impossibile verificare tutta la vetrina")
+
+          for key in old.keys() - cards.keys():
+              status = subprocess.check_output([
+                  "curl", "-sSL", "--max-time", "35", "-o", "/dev/null",
+                  "-w", "%{http_code}", old[key]["url"]
+              ]).decode()
+              if status not in ("404", "410"):
+                  raise ValueError(f"Rimozione da verificare per {key}")
+              print("Annuncio ritirato:", key, old[key]["title"])
+
+          def read_vehicle(item):
+              key, (url, price) = item
+              source = fetch(url)
+              info = json.loads(re.search(
+                  r'<script type="application/ld\+json">(.*?)</script>', source, re.S
+              )[1])
+              fields = {
+                  label: html.unescape(value)
+                  for label, value in re.findall(
+                      r'<span class="[^"]*_label">([^<]+)</span>'
+                      r'<span class="[^"]*_value">([^<]+)</span>', source
+                  )
+              }
+              photos = list(dict.fromkeys(info["image"]))
+              if not photos or not all(
+                  urlsplit(p).hostname == "images.sbito.it" and "rule=fullscreen" in p
+                  for p in photos
+              ):
+                  raise ValueError(f"Galleria incompleta per {key}")
+              vehicle = dict(
+                  brand=fields["Marca"], model=fields["Modello"],
+                  title=html.unescape(info["name"]).strip(),
+                  color=fields.get("Colore", ""), registration=fields["Immatricolazione"],
+                  vehicleType=fields["Carrozzeria"], fuel=fields["Carburante"],
+                  mileage=fields["Km"], gearbox=fields["Cambio"],
+                  description=html.unescape(info["description"]).replace(
+                      "###phonenumber###", "Mostra numero"
+                  ),
+                  url=url, photo=photos[0], photos=photos[1:], price=price
+              )
+              if key in old:
+                  for field in ("title", "description"):
+                      if vehicle[field].split() == old[key][field].split():
+                          vehicle[field] = old[key][field]
+              return key, vehicle
+
+          with ThreadPoolExecutor(max_workers=4) as pool:
+              current = dict(pool.map(read_vehicle, cards.items()))
+          print(f"GitHub: {len(old)} annunci. Subito: {len(current)} annunci.")
+          for key, vehicle in current.items():
+              if key not in old:
+                  print("Nuovo:", key, vehicle["title"], vehicle["price"])
+              elif vehicle != old[key]:
+                  print("Aggiornato:", key, vehicle["title"], vehicle["price"])
+
+          if current != old:
+              newline = "\r\n" if b"\r\n" in inventory[1] else "\n"
+              rows = [
+                  json.dumps(v, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+                  for v in current.values()
+              ]
+              payload = ("[" + newline + "    " + ("," + newline + "    ").join(rows)
+                         + newline + "]").encode()
+              assert json.loads(payload) == list(current.values())
+              target.write_bytes(
+                  original[:inventory.start(1)] + payload + original[inventory.end(1):]
+              )
+
+      - name: Pubblica e verifica la pagina Auto usate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git diff --quiet -- usato.html; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -- usato.html
+            git commit -m 'Aggiorna auto usate dalla vetrina Brama su Subito'
+            git push origin HEAD:main
+            test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          fi
+          pagina_aggiornata() {
+            curl -fsSL --max-time 25 "https://bramauto.it/usato.html?rev=$(git rev-parse HEAD)" |
+              cmp -s - usato.html
+          }
+          if pagina_aggiornata; then exit 0; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          for tentativo in {1..30}; do
+            sleep 10
+            if pagina_aggiornata; then exit 0; fi
+          done
+          echo "La pagina pubblica non corrisponde ancora al commit."
+          exit 1
