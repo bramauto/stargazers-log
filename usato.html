@@ -27,7 +27,32 @@
     @media(max-width:700px){.navbar{gap:12px;padding:14px 18px}.logo{font-size:18px}.logo-mark{font-size:36px}.menu{gap:6px 14px}.menu a{font-size:10px;letter-spacing:1px}.menu .nav-cta{padding:9px 12px}.heading-inner{padding:48px 0}.catalogue-section{padding-top:30px}.catalogue{grid-template-columns:1fr}.catalogue-tools select,.catalogue-tools input{flex:1 1 100%;width:100%}.request-banner,.custom-request{align-items:flex-start;flex-direction:column;padding:26px 22px}.request-link{width:100%}.custom-request{margin-bottom:56px}.custom-request .arrow{align-self:flex-start}.footer-content{grid-template-columns:1fr;gap:28px}.footer-bottom{flex-direction:column}}
     @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important}}
     .vehicle-photo{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#111;border-radius:4px}
-    .vehicle-description summary{cursor:pointer;font-weight:700;color:var(--white)}
+    .vehicle-details .vehicle-price {
+      width: fit-content;
+      max-width: 100%;
+      margin: .55rem 0;
+      padding: .3em .55em;
+      border: 2px solid var(--orange);
+      border-radius: 4px;
+      color: var(--white);
+      font-size: clamp(1.5rem, 3vw, 2rem);
+      font-weight: 800;
+      line-height: 1.15;
+    }
+    .vehicle-price strong { font-size: .65em; }
+    .vehicle-description summary { display: flex; align-items: center; gap: .55em; cursor: pointer; font-weight: 700; color: var(--white); list-style: none; }
+    .vehicle-description summary::-webkit-details-marker { display: none; }
+    .vehicle-description summary::before {
+      content: "";
+      flex: none;
+      border-block: .36em solid transparent;
+      border-left: .55em solid #ffdc38;
+    }
+    .vehicle-description[open] summary::before { transform: rotate(90deg); }
+    @keyframes used-arrow-pulse { 50% { opacity: .35; } }
+    @media (prefers-reduced-motion: no-preference) {
+      .vehicle-description summary::before { animation: used-arrow-pulse 1.6s ease-in-out infinite; }
+    }
     .vehicle-description p{margin-top:10px;white-space:pre-line;color:var(--muted);overflow-wrap:anywhere}
     .vehicle-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
     .vehicle-gallery img{width:100%;aspect-ratio:4/3;object-fit:cover}
@@ -172,6 +197,7 @@
           ].forEach(([label, value]) => {
             if (!value) return;
             const row = document.createElement('p');
+            if (label === 'Prezzo') row.className = 'vehicle-price';
             const strong = document.createElement('strong');
             strong.textContent = `${label}: `;
             row.append(strong, document.createTextNode(value));
