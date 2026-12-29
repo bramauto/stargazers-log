@@ -32,6 +32,10 @@
     }
 
 
+    /* Catalogo KM Zero: schede più compatte, senza modifiche alla navigazione. */
+    .page-heading{min-height:220px}.heading-inner{padding:42px 0}.page-heading h1{font-size:clamp(38px,6vw,66px)}.intro{margin-top:12px;font-size:16px}.page-heading .eyebrow{margin-bottom:12px}
+    .catalogue-section{padding:30px 0 20px}.catalogue-tools{gap:10px;margin-bottom:16px}.catalogue-tools select,.catalogue-tools input{min-height:44px}.catalogue-status{margin-bottom:12px}.catalogue{gap:12px}.vehicle-card{padding:14px}.vehicle-card h2{font-size:16px;margin-bottom:5px}.vehicle-brand{margin-bottom:6px;letter-spacing:1.4px}.vehicle-type{margin-bottom:8px;padding:2px 6px}.vehicle-details{gap:4px;line-height:1.4}.vehicle-options{margin-top:8px;padding-top:8px;overflow-wrap:anywhere}.vehicle-options summary{cursor:pointer;color:#e5e5e7;font-weight:600}.vehicle-options p{margin-top:5px}.vehicle-contact{margin-top:auto;min-height:40px}.vehicle-card .vehicle-contact{margin-top:10px}.vehicle-card{overflow-wrap:anywhere}
+    @media(max-width:700px){.page-heading{min-height:0}.heading-inner{padding:30px 0}.catalogue-section{padding-top:22px}.vehicle-card{padding:14px}}
   </style>
 </head>
 <body>
@@ -119,7 +123,8 @@
             ['Colore', vehicle.color],
             ['Interni', vehicle.interior],
             ['Immatricolazione', vehicle.registration],
-            ['Alimentazione', vehicle.fuel]
+            ['Alimentazione', vehicle.fuel],
+            ['Disponibilità', vehicle.availability]
           ].forEach(([label, value]) => {
             if (!value) return;
             const row = document.createElement('p');
@@ -130,11 +135,13 @@
           });
           card.append(brand, title, type, details);
           if (vehicle.options) {
-            const options = document.createElement('p');
+            const options = document.createElement('details');
             options.className = 'vehicle-options';
-            const label = document.createElement('strong');
+            const label = document.createElement('summary');
             label.textContent = 'Dotazioni';
-            options.append(label, document.createTextNode(vehicle.options));
+            const optionText = document.createElement('p');
+            optionText.textContent = vehicle.options;
+            options.append(label, optionText);
             card.append(options);
           }
           const contact = document.createElement('a');
@@ -145,7 +152,7 @@
           catalogueElement.append(card);
         });
       }
-      statusElement.textContent = `${filtered.length} ${filtered.length === 1 ? 'vettura disponibile' : 'vetture disponibili'}`;
+      statusElement.textContent = `${filtered.length} ${filtered.length === 1 ? 'voce a catalogo' : 'voci a catalogo'}`;
     }
 
     async function loadCatalogue() {
