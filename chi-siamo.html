@@ -361,6 +361,15 @@
                 selectLegalTab(legalTabs[nextIndex]);
             });
         });
+
+        function openLegalFromHash() {
+            const tab = legalTabs.find((item) => '#' + item.getAttribute('aria-controls') === location.hash);
+            if (!tab) return;
+            selectLegalTab(tab);
+            document.querySelector('.legal-section').scrollIntoView();
+        }
+        window.addEventListener('hashchange', openLegalFromHash);
+        openLegalFromHash();
     </script>
 </body>
 </html>
